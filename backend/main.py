@@ -50,7 +50,24 @@ class FileWrite(BaseModel):
     content: str
 
 
+class AppInstallRequest(BaseModel):
+    package: str
+
+
 sessions = {}
+
+APP_CATALOG = [
+    {"id": "nginx", "name": "Nginx", "package": "nginx", "category": "web", "description": "Lightweight web server and reverse proxy."},
+    {"id": "apache2", "name": "Apache", "package": "apache2", "category": "web", "description": "Classic HTTP server for websites and apps."},
+    {"id": "mariadb", "name": "MariaDB", "package": "mariadb-server", "category": "database", "description": "MySQL-compatible relational database server."},
+    {"id": "postgresql", "name": "PostgreSQL", "package": "postgresql", "category": "database", "description": "Advanced SQL database server."},
+    {"id": "docker", "name": "Docker", "package": "docker.io", "category": "containers", "description": "Run applications in containers."},
+    {"id": "fail2ban", "name": "Fail2Ban", "package": "fail2ban", "category": "security", "description": "Protect services from brute-force attacks."},
+    {"id": "ufw", "name": "UFW", "package": "ufw", "category": "security", "description": "Simple firewall management for Ubuntu and Debian."},
+    {"id": "redis", "name": "Redis", "package": "redis-server", "category": "cache", "description": "In-memory data store and cache."},
+    {"id": "php", "name": "PHP", "package": "php", "category": "runtime", "description": "PHP runtime for web applications."},
+    {"id": "nodejs", "name": "Node.js", "package": "nodejs", "category": "runtime", "description": "JavaScript runtime for backend and tooling."},
+]
 
 
 def user_role(username: str) -> str:
@@ -77,6 +94,15 @@ def require_admin(current_user=Depends(get_current_user)):
     if current_user["role"] != "admin":
         raise HTTPException(403, "Admin access required")
     return current_user
+
+
+def package_installed(package: str) -> bool:
+    result = subprocess.run(
+        ["dpkg-query", "-W", "-f=${Status}", package],
+        capture_output=True,
+        text=True,
+    )
+    return result.returncode == 0 and "install ok installed" in result.stdout
 
 
 @app.post("/api/auth/login")
@@ -235,6 +261,29 @@ def check_updates(current_user=Depends(require_admin)):
 def run_upgrade(current_user=Depends(require_admin)):
     r = subprocess.run(["apt", "upgrade", "-y"], capture_output=True, text=True)
     return {"status": "ok" if r.returncode == 0 else "error", "output": r.stdout}
+
+
+@app.get("/api/apps")
+def list_apps(current_user=Depends(require_admin)):
+    apps = []
+    for app_info in APP_CATALOG:
+        apps.append({**app_info, "installed": package_installed(app_info["package"])})
+    return {"apps": apps}
+
+
+@app.post("/api/apps/install")
+def install_app(body: AppInstallRequest, current_user=Depends(require_admin)):
+    app_info = next((item for item in APP_CATALOG if item["package"] == body.package), None)
+    if not app_info:
+        raise HTTPException(404, "Application is not in the catalog")
+    if package_installed(body.package):
+        return {"status": "ok", "message": f"{app_info['name']} is already installed"}
+    subprocess.run(["apt", "update", "-y"], capture_output=True, text=True, check=False)
+    result = subprocess.run(["apt", "install", "-y", body.package], capture_output=True, text=True)
+    output = "\n".join(part for part in [result.stdout.strip(), result.stderr.strip()] if part)
+    if result.returncode != 0:
+        raise HTTPException(400, output or f"Failed to install {app_info['name']}")
+    return {"status": "ok", "message": f"{app_info['name']} installed successfully", "output": output}
 
 
 @app.get("/api/cron")

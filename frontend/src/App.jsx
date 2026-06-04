@@ -72,9 +72,10 @@ const S = {
   },
 }
 
-const TABS = ["dashboard", "users", "services", "firewall", "logs", "updates", "cron", "files"]
+const TABS = ["dashboard", "apps", "users", "services", "firewall", "logs", "updates", "cron", "files"]
 const TAB_HU = {
   dashboard: "Dashboard",
+  apps: "App Store",
   users: "Felhasznalok",
   services: "Szolgaltatasok",
   firewall: "Tuzfal",
@@ -221,6 +222,72 @@ function Dashboard() {
             <div style={{ fontSize: 28, fontWeight: 700, color: st.color, letterSpacing: "-0.03em" }}>{st.value}</div>
             <div style={{ fontSize: 11, color: C.muted2, marginTop: 4 }}>{st.sub}</div>
             {st.bar !== null && <ProgressBar value={st.bar} color={st.color} />}
+          </div>
+        ))}
+      </div>
+    </div>
+  )
+}
+
+function AppCatalog() {
+  const [apps, setApps] = useState([])
+  const [msg, setMsg] = useState({ text: "", ok: true })
+  const [busy, setBusy] = useState("")
+
+  const load = () => apiFetch("/api/apps")
+    .then((d) => setApps(d.apps || []))
+    .catch((e) => setMsg({ text: e.message, ok: false }))
+
+  useEffect(() => { load() }, [])
+
+  const install = (pkg) => {
+    setBusy(pkg)
+    setMsg({ text: "", ok: true })
+    apiFetch("/api/apps/install", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ package: pkg }),
+    }).then((d) => {
+      setMsg({ text: d.message || "Telepites kesz", ok: true })
+      setBusy("")
+      load()
+    }).catch((e) => {
+      setMsg({ text: e.message, ok: false })
+      setBusy("")
+    })
+  }
+
+  return (
+    <div>
+      <div style={S.h2}>Szolgaltatas katalgus</div>
+      <div style={{ ...S.card(16), marginBottom: 16, display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+        <div>
+          <div style={{ fontSize: 12, color: C.text, marginBottom: 4 }}>Elore beallitott szolgaltatasok</div>
+          <div style={{ fontSize: 11, color: C.muted2 }}>Egy kattintassal telepitheted a gyakori szervercsomagokat.</div>
+        </div>
+        <button onClick={load} style={S.ghost(C.accent)}>Frissites</button>
+      </div>
+      {msg.text && <div style={{ ...S.msg(msg.ok), marginBottom: 14 }}>{msg.text}</div>}
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 14 }}>
+        {apps.map((app) => (
+          <div key={app.id} style={{ ...S.card(18), position: "relative", overflow: "hidden" }}>
+            <div style={{ position: "absolute", top: 0, left: 0, right: 0, height: 1, background: `linear-gradient(90deg, ${app.installed ? C.green : C.accent}80, transparent)` }} />
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 14 }}>
+              <div style={{ fontSize: 15, fontWeight: 700, color: C.text }}>{app.name}</div>
+              <span style={S.badge(app.installed ? C.green : C.orange)}>{app.installed ? "telepitve" : "elerheto"}</span>
+            </div>
+            <div style={{ fontSize: 11, color: C.muted2, marginBottom: 10 }}>{app.description}</div>
+            <div style={{ display: "flex", gap: 8, alignItems: "center", marginBottom: 16 }}>
+              <span style={S.badge(C.muted2)}>{app.category}</span>
+              <span style={{ fontSize: 10, color: C.muted }}>{app.package}</span>
+            </div>
+            <button
+              onClick={() => install(app.package)}
+              disabled={app.installed || busy === app.package}
+              style={S.btn(app.installed ? C.muted : C.accent, C.bg)}
+            >
+              {app.installed ? "Telepitve" : busy === app.package ? "Telepites..." : "Telepites"}
+            </button>
           </div>
         ))}
       </div>
@@ -631,6 +698,7 @@ export default function App() {
         </nav>
         <main style={{ flex: 1, padding: "28px 32px" }}>
           {tab === "dashboard" && <Dashboard />}
+          {tab === "apps" && <AppCatalog />}
           {tab === "users" && <Users />}
           {tab === "services" && <Services />}
           {tab === "firewall" && <Firewall />}
