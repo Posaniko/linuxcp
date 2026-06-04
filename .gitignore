@@ -1,0 +1,22 @@
+# Node / frontend
+frontend/node_modules/
+frontend/dist/
+
+# Build artifacts
+dist/
+*.tar.gz
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+
+# Logs
+*.log
